@@ -17,7 +17,7 @@ S3method(makeContent,interactive_curve_grob)
 S3method(makeContent,interactive_repeltree_grob)
 S3method(makeContent,interactive_roundrect_grob)
 S3method(makeContext,interactive_dotstack_grob)
-S3method(merge_element,interactive_element)
+S3method(print,girafe_opts)
 export(FacetInteractiveGrid)
 export(FacetInteractiveWrap)
 export(GeomInteractiveAbline)
@@ -249,6 +249,14 @@ export(scale_linetype_continuous_interactive)
 export(scale_linetype_discrete_interactive)
 export(scale_linetype_interactive)
 export(scale_linetype_manual_interactive)
+export(scale_linewidth_binned_interactive)
+export(scale_linewidth_continuous_interactive)
+export(scale_linewidth_date_interactive)
+export(scale_linewidth_datetime_interactive)
+export(scale_linewidth_discrete_interactive)
+export(scale_linewidth_interactive)
+export(scale_linewidth_manual_interactive)
+export(scale_linewidth_ordinal_interactive)
 export(scale_radius_interactive)
 export(scale_shape_binned_interactive)
 export(scale_shape_continuous_interactive)
@@ -273,14 +281,9 @@ import(graphics)
 import(grid)
 importFrom(MASS,kde2d)
 importFrom(Rcpp,sourceCpp)
-importFrom(S7,prop_exists)
-importFrom(dplyr,
-  consecutive_id,
-  filter,
-  group_by,
-  lag,
-  mutate,
-  ungroup
+importFrom(cli,
+  cli_abort,
+  cli_warn
 )
 importFrom(gdtools,
   font_set_liberation,
@@ -306,15 +309,17 @@ importFrom(htmlwidgets,
 )
 importFrom(purrr,
   detect_index,
-  flatten,
   imap,
   transpose
 )
 importFrom(rlang,
   "%||%",
-  abort,
   arg_match,
+  caller_arg,
   caller_env,
+  check_bool,
+  check_number_decimal,
+  check_string,
   current_env,
   env_get_list,
   eval_tidy,
@@ -324,9 +329,6 @@ importFrom(rlang,
   is_named,
   is_null,
   is_scalar_character,
-  is_scalar_double,
-  is_scalar_integer,
-  is_scalar_logical,
   is_string,
   list2,
   zap
@@ -346,7 +348,6 @@ importFrom(vctrs,
   list_sizes,
   vec_cast,
   vec_cbind,
-  vec_interleave,
   vec_ptype2,
   vec_rbind,
   vec_slice,

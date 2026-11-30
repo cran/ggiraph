@@ -74,16 +74,33 @@ it will be converted to a \code{\link[=guide_legend_interactive]{guide_legend_in
 if it's not already.
 
 The length of each scale interactive parameter vector should match the length of the breaks.
-It can also be a named vector, where each name should correspond to the same break name.
+It can also be a named vector, where each name should correspond to the same break name
+(a date on a date scale, a value of the data on a transformed scale).
+The breaks without a name keep their own value, as \code{labels} does in 'ggplot2';
+a name that matches no break is ignored, with a warning.
 It can also be defined as function that takes the breaks as input and returns a named or
 unnamed vector of values as output.
 
-For binned guides like \code{bins} and \code{coloursteps} the breaks include the label breaks and the limits.
-The number of bins will be one less than the number of breaks and the interactive parameters can be
-constructed for each bin separately (look at the examples).
-For \code{colourbar} guide in raster mode, the breaks vector, is scalar 1 always, meaning the interactive
-parameters should be scalar too. For \code{colourbar} guide in non-raster mode, the bar is drawn using
-rectangles, and the breaks are the midpoints of each rectangle.
+The interactive parameters follow what 'ggplot2' draws: one value per
+key drawn in the legend.
+
+For the \code{bins} and \code{coloursteps} guides the breaks include the label
+breaks and the limits, sorted in increasing order, also with
+\code{reverse = TRUE}. There is one class (one key, or one rectangle) less
+than breaks: a vector or a function can give one value per class or one
+per break, and each class takes the value of its lower bound (a single
+value is given to every class). The interactive parameters can be
+constructed for each class separately (look at the examples).
+
+The \code{colourbar} guide (with the default \code{display = "raster"} or with
+\code{display = "gradient"}) draws the bar as a single element: each
+interactive parameter must be a single value, given for the whole bar
+(e.g. \code{data_id = "bar"}). A function still receives the breaks of the
+scale, the ones labelled in the legend, and must return a single value
+(e.g. \code{data_id = function(breaks) paste(breaks, collapse = "-")});
+several values give a warning and the parameter is not set.
+With \code{display = "rectangles"}, the \code{colourbar} guide draws one rectangle
+per colour and the breaks are the midpoints of each rectangle.
 
 The interactive parameters here, give interactivity only to the key elements of the guide.
 

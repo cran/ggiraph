@@ -66,11 +66,19 @@
 #' Texts and equations drawn as outlines do not need the font in the HTML
 #' page.
 #' @param dependencies Additional widget HTML dependencies, see [htmlwidgets::createWidget()].
-#' @param check_fonts_registered whether to check if fonts families found in
-#' the ggplot are registered with 'systemfonts'.
-#' @param check_fonts_dependencies whether to check if fonts families found in
-#' the ggplot are found in the `dependencies` list.
-#' @param ... arguments passed on to [dsvg()]
+#' @param check_fonts_registered whether to check if the font families used
+#' by the texts of the graphic are registered with 'systemfonts' (a warning
+#' if not: the texts are measured with another font). `TRUE` by default.
+#' @param check_fonts_dependencies whether to check if the font families used
+#' by the texts of the graphic are found in the `dependencies` list.
+#'
+#' The families are read in the SVG, as drawn: from the theme of the plot or
+#' from [ggplot2::theme_set()], the `family` of a layer, `element_geom()`,
+#' an aesthetic, or a graphic given with `code`. The aliases (`"sans"`...)
+#' are checked as the fonts of `font_set` they stand for.
+#' @param ... arguments passed on to [dsvg()]. Its `fonts` argument is
+#' deprecated in `girafe()`: use `font_set`, which also embeds the fonts in
+#' the HTML page.
 #' @example examples/girafe.R
 #' @section Managing Grouping with Interactive Aesthetics:
 #'
@@ -138,7 +146,7 @@ girafe <- function(
   options = list(),
   font_set = NULL,
   dependencies = NULL,
-  check_fonts_registered = FALSE,
+  check_fonts_registered = TRUE,
   check_fonts_dependencies = FALSE,
   ...
 ) {
@@ -151,9 +159,18 @@ girafe <- function(
   if (is.null(height_svg)) {
     height_svg <- default_height(default = 5)
   }
+  check_number_positive(width_svg)
+  check_number_positive(height_svg)
+  check_number_positive(pointsize)
 
   # prepare argument for dsvg -----
   args <- list(...)
+  # `fonts` (passed to dsvg()) was ignored since 0.9.7, replaced by the
+  # fonts of `font_set`: it is applied again over them, and deprecated
+  user_fonts <- args$fonts
+  if (!is.null(user_fonts)) {
+    warn_girafe_fonts(user_fonts)
+  }
   args$canvas_id <- args$canvas_id %||%
     paste("svg", UUIDgenerate(), sep = "_")
   args$file <- path
@@ -175,6 +192,10 @@ girafe <- function(
     cli::cli_abort("{.arg font_set} must be a {.cls font_set} object.")
   }
   args$fonts <- font_set$dsvg_fonts
+  if (is.list(user_fonts) && !is.null(names(user_fonts))) {
+    aliases <- intersect(names(user_fonts), r_font_families)
+    args$fonts[aliases] <- user_fonts[aliases]
+  }
   dependencies <- c(dependencies, font_set$dependencies)
 
   if (!is.null(ggobj)) {
@@ -188,7 +209,7 @@ girafe <- function(
 
   devlength <- length(dev.list())
   # graphic production -----
-  do.call(dsvg, args)
+  do.call("dsvg", args)
   tryCatch(
     {
       if (!is.null(ggobj)) {
@@ -204,7 +225,8 @@ girafe <- function(
     }
   )
 
-  settings <- merge_options(default_opts(), options)
+  opts <- merge_opts(girafe_defaults(), options)
+  settings <- opts_settings(opts)
   sizing_policy <- merge_sizing_policy(default_sizing_policy(), options)
   x <- list(
     html = read_file(path),
@@ -216,40 +238,32 @@ girafe <- function(
 
   unlink(path)
 
-  # check fonts
-  family_list <- character()
-  if (check_fonts_registered || check_fonts_dependencies) {
-    family_list <- list_fonts(ggobj)
-  }
   # check fonts -----
-  if (check_fonts_registered && !is.null(ggobj)) {
-    fonts_checking_registered(family_list = family_list)
-  } else if (check_fonts_registered && is.null(ggobj)) {
-    cli::cli_warn(
-      c(
-        "!" = "Dependencies checking can not be performed if `ggobj` is missing."
+  if (check_fonts_registered || check_fonts_dependencies) {
+    family_list <- list_svg_fonts(x$html)
+    if (check_fonts_registered) {
+      fonts_checking_registered(family_list = family_list)
+    }
+    if (check_fonts_dependencies) {
+      fonts_checking_dependencies(
+        dependencies = dependencies,
+        family_list = family_list
       )
-    )
-  }
-  if (check_fonts_dependencies && !is.null(ggobj)) {
-    fonts_checking_dependencies(
-      dependencies = dependencies,
-      family_list = family_list
-    )
-  } else if (check_fonts_dependencies && is.null(ggobj)) {
-    cli::cli_warn(
-      "!" = "Dependencies checking can not be performed if `ggobj` is missing."
-    )
+    }
   }
 
   # create widget -----
-  createWidget(
+  widget <- createWidget(
     name = "girafe",
     x = x,
     package = "ggiraph",
     sizingPolicy = sizing_policy,
     dependencies = dependencies
   )
+  # the options asked for, outside of `x` (not sent to the browser), for
+  # girafe_options()
+  widget$girafe_opts <- opts
+  widget
 }
 
 #' @importFrom htmlwidgets shinyRenderWidget shinyWidgetOutput sizingPolicy createWidget
@@ -339,13 +353,10 @@ run_girafe_example <- function(name = "crimes") {
   example_dir <- system.file(package = "ggiraph", "examples", "shiny")
   apps <- girafe_app_paths()
   if (!name %in% basename(apps)) {
-    abort(
-      "could not find app named ",
-      shQuote(name),
-      " in the following list: ",
-      paste0(shQuote(basename(apps)), collapse = ", "),
-      call = NULL
-    )
+    cli::cli_abort(c(
+      "Can't find the app {.val {name}}.",
+      "i" = "Available apps: {.val {basename(apps)}}."
+    ))
   }
   if (requireNamespace("shiny")) {
     shiny::runApp(
@@ -353,7 +364,7 @@ run_girafe_example <- function(name = "crimes") {
       display.mode = "showcase"
     )
   } else {
-    warning("package shiny is required to be able to use the function")
+    cli::cli_warn("Package {.pkg shiny} is required to run the examples.")
   }
 }
 

@@ -13,7 +13,7 @@ girafe(
   options = list(),
   font_set = NULL,
   dependencies = NULL,
-  check_fonts_registered = FALSE,
+  check_fonts_registered = TRUE,
   check_fonts_dependencies = FALSE,
   ...
 )
@@ -71,13 +71,21 @@ page.}
 
 \item{dependencies}{Additional widget HTML dependencies, see \code{\link[htmlwidgets:createWidget]{htmlwidgets::createWidget()}}.}
 
-\item{check_fonts_registered}{whether to check if fonts families found in
-the ggplot are registered with 'systemfonts'.}
+\item{check_fonts_registered}{whether to check if the font families used
+by the texts of the graphic are registered with 'systemfonts' (a warning
+if not: the texts are measured with another font). \code{TRUE} by default.}
 
-\item{check_fonts_dependencies}{whether to check if fonts families found in
-the ggplot are found in the \code{dependencies} list.}
+\item{check_fonts_dependencies}{whether to check if the font families used
+by the texts of the graphic are found in the \code{dependencies} list.
 
-\item{...}{arguments passed on to \code{\link[=dsvg]{dsvg()}}}
+The families are read in the SVG, as drawn: from the theme of the plot or
+from \code{\link[ggplot2:theme_set]{ggplot2::theme_set()}}, the \code{family} of a layer, \code{element_geom()},
+an aesthetic, or a graphic given with \code{code}. The aliases (\code{"sans"}...)
+are checked as the fonts of \code{font_set} they stand for.}
+
+\item{...}{arguments passed on to \code{\link[=dsvg]{dsvg()}}. Its \code{fonts} argument is
+deprecated in \code{girafe()}: use \code{font_set}, which also embeds the fonts in
+the HTML page.}
 }
 \description{
 Create an interactive graphic with a ggplot object

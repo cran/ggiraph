@@ -26,7 +26,7 @@ validated_fonts <- function(fonts = list()) {
     families <- tolower(sys_fonts()$family)
     fonts <- fonts[vapply(
       fonts,
-      function(x) tolower(x) %in% families,
+      function(x) any(tolower(x) %in% families),
       logical(1)
     )]
   }
@@ -77,59 +77,19 @@ match_family <- function(
 
 # girafe font checking ------
 
-list_fonts <- function(gg) {
-  fonts_families <- c(
-    list_layers_fonts(gg),
-    list_theme_fonts(gg)
-  )
-  fonts_families <- sort(unique(fonts_families))
-  fonts_families %||% character()
-}
-
-#' @importFrom S7 prop_exists
-list_theme_fonts <- function(gg) {
-  if (!prop_exists(gg, "theme")) {
-    return(character())
-  }
-  element_text_set <- Filter(
-    f = function(x) inherits(x, "element_text") && !is.null(x$family),
-    gg@theme
-  )
-  fonts <- vapply(
-    X = element_text_set,
-    FUN = function(x) {
-      z <- x$family
-      if (isTRUE(all.equal(z, ""))) {
-        "sans"
-      } else {
-        z
-      }
-    },
-    FUN.VALUE = NA_character_,
-    USE.NAMES = FALSE
-  )
-  fonts <- setdiff(unique(fonts), c("sans", "serif", "mono", "symbol"))
-  fonts
-}
-
-list_layers_fonts <- function(gg) {
-  if (!prop_exists(gg, "layers") || length(gg@layers) == 0) {
-    return(character())
-  }
-
-  fonts <- character()
-
-  for (layer in gg@layers) {
-    if (!is.null(layer$aes_params) && !is.null(layer$aes_params$family)) {
-      family_value <- layer$aes_params$family
-      if (!is.null(family_value) && !identical(family_value, "")) {
-        fonts <- c(fonts, family_value)
-      }
-    }
-  }
-
-  fonts <- setdiff(unique(fonts), c("sans", "serif", "mono", "symbol"))
-  fonts
+# the fonts written by dsvg in the `font-family` attribute of the `<text>`
+# elements: the families really used, aliases resolved ("sans" is written
+# as the font of the font set), whatever set them (theme of the plot or
+# theme_set(), `family` of a layer, element_geom(), an aesthetic, base
+# graphics...). Texts drawn as outlines (equations, 'marquee') have no
+# `<text>` and need no font.
+list_svg_fonts <- function(svg) {
+  m <- regmatches(svg, gregexpr("font-family=(['\"])[^'\"]*\\1", svg, perl = TRUE))[[1]]
+  fonts <- substr(m, 14L, nchar(m) - 1L)
+  fonts <- gsub("&apos;", "'", fonts, fixed = TRUE)
+  fonts <- gsub("&quot;", "\"", fonts, fixed = TRUE)
+  fonts <- gsub("&amp;", "&", fonts, fixed = TRUE)
+  sort(unique(fonts[nzchar(fonts)]))
 }
 
 extract_family_names_regex <- function(lines) {
@@ -147,8 +107,8 @@ extract_family_names_regex <- function(lines) {
     return(character())
   }
 
-  # Pattern to extract family in @font-face blocks
-  family_pattern <- "font-family:\\s*['\"]([^'\"]+)['\"]"
+  # family in @font-face blocks, quoted or not (`font-family: Open Sans;`)
+  family_pattern <- "font-family:\\s*['\"]?([^;'\"}]+?)['\"]?\\s*(;|\\})"
 
   font_names <- character()
   for (block in fontface_blocks) {
@@ -162,23 +122,29 @@ extract_family_names_regex <- function(lines) {
   return(sort(unique(font_names)))
 }
 
+# the local css files of a dependency, as htmltools finds them: `src$file`
+# relative to the package when `package` is given; a stylesheet can be
+# given as a list with `href`; remote dependencies (`src$href` only) and
+# missing files are skipped
 htmldep_css_files <- function(dep) {
-  css_files <- list()
-
-  if (!is.null(dep$stylesheet)) {
-    for (i in seq_along(dep$stylesheet)) {
-      css_file <- dep$stylesheet[i]
-      if (is.list(dep$src)) {
-        full_path <- file.path(dep$src$file, css_file)
-      } else {
-        full_path <- file.path(dep$src, css_file)
-      }
-      css_files[[css_file]] <- full_path
-    }
+  src <- dep$src
+  dir <- if (is.list(src)) src$file else if (!is.null(names(src))) src[["file"]] else src
+  if (is.null(dir) || is.null(dep$stylesheet)) {
+    return(character())
   }
-  css_files <- unlist(css_files)
-  css_files <- unname(css_files)
-  as.character(css_files)
+  if (!is.null(dep$package)) {
+    dir <- system.file(dir, package = dep$package)
+  }
+  sheets <- dep$stylesheet
+  if (is.list(sheets)) {
+    sheets <- vapply(
+      sheets,
+      function(x) if (is.list(x)) x$href %||% NA_character_ else as.character(x),
+      character(1)
+    )
+  }
+  paths <- file.path(dir, sheets[!is.na(sheets)])
+  paths[file.exists(paths)]
 }
 
 list_families_from_dependencies <- function(dependencies) {
@@ -202,29 +168,59 @@ fonts_checking_registered <- function(family_list) {
   ]
 
   if (length(missing_family_list) > 0) {
-    cli::cli_abort(c(
-      "!" = "Some fonts are not available in system fonts or are not registered with the {.pkg systemfonts} package.",
-      "!" = "Found {length(missing_family_list)} missing font famil{?y/ies} used in ggplot theme: {missing_family_list}.",
+    # a warning: the graphic is drawn, but its texts are measured with
+    # another font than the one the browser will use
+    cli::cli_warn(c(
+      "!" = "Font famil{?y/ies} {.val {missing_family_list}} {?is/are} not installed or not registered with {.pkg systemfonts}: the texts are measured with another font and may not fit.",
       "i" = "You can install and register Google Fonts with {.code gdtools::register_gfont()}.",
       "i" = "You can install and register any fonts with {.code systemfonts::register_font()}.",
-      "i" = "For an easy offline alternative with good rendering, use {.code gdtools::register_liberationsans()} to get 'Liberation Sans'."
-    ))
+      "i" = "For an easy offline alternative with good rendering, use {.code gdtools::register_liberationsans()} to get 'Liberation Sans'.",
+      "i" = "Set {.code check_fonts_registered = FALSE} in {.fn girafe} to skip this check."
+    ), call = NULL)
   }
 }
 
 fonts_checking_dependencies <- function(dependencies, family_list) {
   font_families <- list_families_from_dependencies(dependencies)
-  missing_family_list <- setdiff(family_list, font_families)
+  # font-family names are case insensitive in css
+  missing_family_list <- family_list[!tolower(family_list) %in% tolower(font_families)]
   if (length(missing_family_list) > 0L) {
     missing_family_list <- shQuote(missing_family_list)
     cli::cli_warn(
       c(
         "!" = "Found {length(missing_family_list)} missing font famil{?y/ies} in the htmlDependencies provided in `dependencies`:",
         "!" = "Missing: {missing_family_list}",
-        "i" = "You can add you font families as 'htmlDependencies' within the call to {.fn girafe}:",
+        "i" = "You can add your font families as 'htmlDependencies' within the call to {.fn girafe}:",
         "i" = "for example to add 'Open Sans': {.code girafe(..., dependencies = list(gdtools::gfontHtmlDependency(family = 'Open Sans')))}",
         "!" = "This can be a false positive if fonts are loaded from other sources. In that case, set {.code check_fonts_dependencies = FALSE} in {.fn girafe} as we only scan the htmlDependencies from the {.code dependencies} argument."
       )
     )
   }
+}
+
+# girafe(fonts = ) is deprecated: the equivalent font_set, built from the
+# fonts given, is shown
+warn_girafe_fonts <- function(fonts) {
+  aliases <- if (is.list(fonts) && !is.null(names(fonts))) {
+    intersect(names(fonts), r_font_families)
+  } else {
+    character()
+  }
+  values <- vapply(fonts[aliases], function(x) as.character(x)[1], character(1))
+  example <- if (length(aliases)) {
+    paste0(
+      "font_set = gdtools::font_set(",
+      paste0(aliases, " = \"", values, "\"", collapse = ", "),
+      ")"
+    )
+  } else {
+    "font_set = gdtools::font_set(sans = \"Open Sans\")"
+  }
+  cli_warn(c(
+    "!" = "The {.arg fonts} argument of {.fn girafe} is deprecated: use {.arg font_set}.",
+    "i" = "For example {.code {example}}: it also embeds the fonts in the HTML page, which {.arg fonts} does not.",
+    if (!length(aliases)) {
+      c("x" = "{.arg fonts} must be a list named with {.val {r_font_families}}: it is ignored.")
+    }
+  ), call = NULL)
 }

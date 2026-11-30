@@ -1,3 +1,6 @@
+#' @include geom_polygon_interactive.R
+NULL
+
 #' @title Create interactive rectangles
 #'
 #' @description
@@ -27,74 +30,16 @@ geom_rect_interactive <- function(...) {
 #' @format NULL
 #' @usage NULL
 #' @export
-#' @include geom_polygon_interactive.R
 GeomInteractiveRect <- ggproto(
   "GeomInteractiveRect",
   GeomRect,
   default_aes = add_default_interactive_aes(GeomRect),
   parameters = interactive_geom_parameters,
   draw_key = interactive_geom_draw_key,
-  draw_panel = function(
-    self,
-    data,
-    panel_params,
-    coord,
-    lineend = "butt",
-    linejoin = "mitre",
-    .ipar = IPAR_NAMES
-  ) {
-    if (!coord$is_linear()) {
-      aesthetics <- setdiff(
-        names(data),
-        c("x", "y", "xmin", "xmax", "ymin", "ymax")
-      )
-
-      polys <-
-        lapply(split(data, seq_len(nrow(data))), function(row) {
-          poly <- rect_to_poly(row$xmin, row$xmax, row$ymin, row$ymax)
-          aes <- row[rep(1, 5), aesthetics]
-
-          GeomInteractivePolygon$draw_panel(
-            vec_cbind(poly, aes),
-            panel_params,
-            coord,
-            lineend = lineend,
-            linejoin = linejoin,
-            .ipar = .ipar
-          )
-        })
-
-      ggname("bar", do.call("grobTree", polys))
-    } else {
-      coords <- coord$transform(data, panel_params)
-
-      gr <- ggname(
-        "geom_rect_interactive",
-        rectGrob(
-          coords$xmin,
-          coords$ymax,
-          width = coords$xmax - coords$xmin,
-          height = coords$ymax - coords$ymin,
-          default.units = "native",
-          just = c("left", "top"),
-          gp = gpar(
-            col = coords$colour,
-            fill = alpha(coords$fill, coords$alpha),
-            lwd = coords$linewidth * .pt,
-            lty = coords$linetype,
-            linejoin = linejoin,
-            lineend = lineend
-          )
-        )
-      )
-      add_interactive_attrs(gr, coords, ipar = .ipar)
-    }
+  draw_panel = function(self, data, panel_params, coord, ..., .ipar = IPAR_NAMES) {
+    # rectangles, or a polygon (one shape per rectangle) in non linear
+    # coordinates: one data row per rectangle
+    gr <- GeomRect$draw_panel(data, panel_params, coord, ...)
+    add_interactive_attrs(gr, data, ipar = .ipar, by_shape = TRUE)
   }
 )
-
-rect_to_poly <- function(xmin, xmax, ymin, ymax) {
-  new_data_frame(list(
-    y = c(ymax, ymax, ymin, ymin, ymax),
-    x = c(xmin, xmax, xmax, xmin, xmin)
-  ))
-}

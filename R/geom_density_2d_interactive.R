@@ -1,3 +1,8 @@
+#' @include utils.R
+#' @include geom_path_interactive.R
+#' @include geom_polygon_interactive.R
+NULL
+
 #' @title Create interactive contours of a 2d density estimate
 #'
 #' @description
@@ -67,7 +72,6 @@ geom_density_2d_interactive <- function(...) {
 
 #' @export
 #' @rdname geom_density_2d_interactive
-#' @usage NULL
 geom_density2d_interactive <- geom_density_2d_interactive
 
 #' @rdname ggiraph-ggproto
@@ -89,7 +93,6 @@ geom_density_2d_filled_interactive <- function(...) {
 
 #' @export
 #' @rdname geom_density_2d_interactive
-#' @usage NULL
 geom_density2d_filled_interactive <- geom_density_2d_filled_interactive
 
 #' @rdname ggiraph-ggproto

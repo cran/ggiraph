@@ -1,4 +1,9 @@
-#' @include girafe_options.R fonts.R utils_css.R
+#' @include girafe_options.R
+#' @include fonts.R
+#' @include utils_css.R
+#' @include utils.R
+NULL
+
 girafe_global <- new.env(parent = emptyenv())
 
 css_default_hover <- girafe_css_bicolor(primary = "orange", secondary = "black")
@@ -7,8 +12,9 @@ css_default_selection <- girafe_css_bicolor(
   secondary = "black"
 )
 
-default_girafe_settings <- list(
-  fonts = validated_fonts(),
+# complete objects: every argument, so that a default given back to
+# set_girafe_defaults() replaces all the current values
+default_girafe_settings <- lapply(list(
   opts_sizing = opts_sizing(width = 1),
   opts_tooltip = opts_tooltip(
     css = "padding:5px;background:black;color:white;border-radius:2px;text-align:left;",
@@ -25,7 +31,7 @@ default_girafe_settings <- list(
   opts_selection_theme = opts_selection_theme(css = css_default_selection),
   opts_zoom = opts_zoom(),
   opts_toolbar = opts_toolbar()
-)
+), complete_opts)
 
 girafe_global$defaults <- default_girafe_settings
 
@@ -37,9 +43,18 @@ girafe_global$defaults <- default_girafe_settings
 #' are automatically applied to every girafe you produce.
 #' Use `set_girafe_defaults()` to override them. Use `init_girafe_defaults()`
 #' to re-init all values with the package defaults.
+#'
+#' Only the arguments given to the `opts_*()` functions replace the current
+#' defaults, as with the `options` argument of [girafe()]: after
+#' `set_girafe_defaults(opts_toolbar = opts_toolbar(pngname = "plot"))`,
+#' a call to `set_girafe_defaults(opts_toolbar = opts_toolbar(position = "top"))`
+#' keeps `pngname = "plot"`.
+#' @return the previous defaults, invisibly. They can be given back to
+#' `set_girafe_defaults()` to restore them, e.g.
+#' `old <- set_girafe_defaults(...)` then `do.call(set_girafe_defaults, old)`.
 #' @family girafe animation options
-#' @param fonts default values for `fonts`, see argument `fonts`
-#' of [dsvg()] function.
+#' @param fonts deprecated, it never had any effect: use the `font_set`
+#' argument of [girafe()] to choose the fonts.
 #' @param opts_sizing default values for [opts_sizing()] used
 #' in argument `options` of `girafe()` function.
 #' @param opts_tooltip default values for [opts_tooltip()] used
@@ -85,53 +100,37 @@ set_girafe_defaults <- function(
   opts_zoom = NULL,
   opts_toolbar = NULL
 ) {
-  x <- list()
-
   if (!is.null(fonts)) {
-    x$fonts <- fonts
+    cli::cli_warn(c(
+      "!" = "The {.arg fonts} argument of {.fn set_girafe_defaults} is deprecated and has no effect.",
+      "i" = "Use the {.arg font_set} argument of {.fn girafe} to choose the fonts."
+    ))
   }
-  if (!is.null(opts_sizing)) {
-    x$opts_sizing <- opts_sizing
-  }
-  if (!is.null(opts_tooltip)) {
-    x$opts_tooltip <- opts_tooltip
-  }
-  if (!is.null(opts_hover)) {
-    x$opts_hover <- opts_hover
-  }
-  if (!is.null(opts_hover_inv)) {
-    x$opts_hover_inv <- opts_hover_inv
-  }
-  if (!is.null(opts_hover_key)) {
-    x$opts_hover_key <- opts_hover_key
-  }
-  if (!is.null(opts_hover_theme)) {
-    x$opts_hover_theme <- opts_hover_theme
-  }
+  new_opts <- list(
+    opts_sizing = opts_sizing,
+    opts_tooltip = opts_tooltip,
+    opts_hover = opts_hover,
+    opts_hover_key = opts_hover_key,
+    opts_hover_inv = opts_hover_inv,
+    opts_hover_theme = opts_hover_theme,
+    opts_selection = opts_selection,
+    opts_selection_inv = opts_selection_inv,
+    opts_selection_key = opts_selection_key,
+    opts_selection_theme = opts_selection_theme,
+    opts_zoom = opts_zoom,
+    opts_toolbar = opts_toolbar
+  )
+  new_opts <- Filter(Negate(is.null), new_opts)
 
-  if (!is.null(opts_selection)) {
-    x$opts_selection <- opts_selection
+  # as with the `options` of girafe(), only the arguments given to the
+  # opts_*() functions replace the current defaults
+  old_defaults <- girafe_defaults()
+  defaults <- old_defaults
+  for (name in names(new_opts)) {
+    defaults[[name]] <- merge_single_opts(defaults[[name]], new_opts[[name]])
   }
-  if (!is.null(opts_selection_inv)) {
-    x$opts_selection_inv <- opts_selection_inv
-  }
-  if (!is.null(opts_selection_key)) {
-    x$opts_selection_key <- opts_selection_key
-  }
-  if (!is.null(opts_selection_theme)) {
-    x$opts_selection_theme <- opts_selection_theme
-  }
-
-  if (!is.null(opts_zoom)) {
-    x$opts_zoom <- opts_zoom
-  }
-  if (!is.null(opts_toolbar)) {
-    x$opts_toolbar <- opts_toolbar
-  }
-  girafe_defaults <- girafe_defaults()
-  girafe_new_defaults <- modifyList(girafe_defaults, x)
-  girafe_global$defaults <- girafe_new_defaults
-  invisible(girafe_defaults)
+  girafe_global$defaults <- defaults
+  invisible(old_defaults)
 }
 
 #' @export
@@ -154,7 +153,7 @@ init_girafe_defaults <- function() {
 #' are automatically applied to every girafe you produce.
 #' These default values are returned by this function.
 #' @param name optional, option's name to return, one of
-#' 'fonts', 'opts_sizing', 'opts_tooltip', 'opts_hover', 'opts_hover_key',
+#' 'opts_sizing', 'opts_tooltip', 'opts_hover', 'opts_hover_key',
 #' 'opts_hover_inv', 'opts_hover_theme', 'opts_selection',
 #' 'opts_selection_inv', 'opts_selection_key', 'opts_selection_theme',
 #' 'opts_zoom', 'opts_toolbar'.
@@ -165,13 +164,9 @@ init_girafe_defaults <- function() {
 #' @family girafe animation options
 girafe_defaults <- function(name = NULL) {
   x <- girafe_global$defaults
-  if (!is.null(name) && !is_valid_string_non_empty(name)) {
-    abort("`name` must be a non-empty scalar character", call = NULL)
-  } else if (!is.null(name) && is_valid_string_non_empty(name)) {
-    x[[name]]
-  } else {
-    x
-  }
+  check_string(name, allow_empty = FALSE, allow_null = TRUE)
+  check_not_blank(name)
+  if (is.null(name)) x else x[[name]]
 }
 
 default_width <- function(default = 6) {
@@ -187,29 +182,4 @@ default_height <- function(default = 5) {
   } else {
     default
   }
-}
-
-modifyList <- function(x, val, keep.null = FALSE) {
-  stopifnot(is.list(x), is.list(val))
-  xnames <- names(x)
-  vnames <- names(val)
-  vnames <- vnames[nzchar(vnames)]
-  if (keep.null) {
-    for (v in vnames) {
-      x[v] <- if (v %in% xnames && is.list(x[[v]]) && is.list(val[[v]])) {
-        list(modifyList(x[[v]], val[[v]], keep.null = keep.null))
-      } else {
-        val[v]
-      }
-    }
-  } else {
-    for (v in vnames) {
-      x[[v]] <- if (v %in% xnames && is.list(x[[v]]) && is.list(val[[v]])) {
-        modifyList(x[[v]], val[[v]], keep.null = keep.null)
-      } else {
-        val[[v]]
-      }
-    }
-  }
-  x
 }

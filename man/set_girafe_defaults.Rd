@@ -21,8 +21,8 @@ set_girafe_defaults(
 )
 }
 \arguments{
-\item{fonts}{default values for \code{fonts}, see argument \code{fonts}
-of \code{\link[=dsvg]{dsvg()}} function.}
+\item{fonts}{deprecated, it never had any effect: use the \code{font_set}
+argument of \code{\link[=girafe]{girafe()}} to choose the fonts.}
 
 \item{opts_sizing}{default values for \code{\link[=opts_sizing]{opts_sizing()}} used
 in argument \code{options} of \code{girafe()} function.}
@@ -50,11 +50,22 @@ in argument \code{options} of \code{girafe()} function.}
 
 \item{opts_toolbar}{default values for \code{\link[=opts_toolbar]{opts_toolbar()}} used in argument \code{options} of \code{girafe()} function.}
 }
+\value{
+the previous defaults, invisibly. They can be given back to
+\code{set_girafe_defaults()} to restore them, e.g.
+\code{old <- set_girafe_defaults(...)} then \code{do.call(set_girafe_defaults, old)}.
+}
 \description{
 girafe animation options (see \code{\link[=girafe_defaults]{girafe_defaults()}})
 are automatically applied to every girafe you produce.
 Use \code{set_girafe_defaults()} to override them. Use \code{init_girafe_defaults()}
 to re-init all values with the package defaults.
+
+Only the arguments given to the \verb{opts_*()} functions replace the current
+defaults, as with the \code{options} argument of \code{\link[=girafe]{girafe()}}: after
+\code{set_girafe_defaults(opts_toolbar = opts_toolbar(pngname = "plot"))},
+a call to \code{set_girafe_defaults(opts_toolbar = opts_toolbar(position = "top"))}
+keeps \code{pngname = "plot"}.
 }
 \examples{
 library(ggplot2)

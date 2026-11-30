@@ -62,16 +62,33 @@
 #' if it's not already.
 #'
 #' The length of each scale interactive parameter vector should match the length of the breaks.
-#' It can also be a named vector, where each name should correspond to the same break name.
+#' It can also be a named vector, where each name should correspond to the same break name
+#' (a date on a date scale, a value of the data on a transformed scale).
+#' The breaks without a name keep their own value, as `labels` does in 'ggplot2';
+#' a name that matches no break is ignored, with a warning.
 #' It can also be defined as function that takes the breaks as input and returns a named or
 #' unnamed vector of values as output.
 #'
-#' For binned guides like `bins` and `coloursteps` the breaks include the label breaks and the limits.
-#' The number of bins will be one less than the number of breaks and the interactive parameters can be
-#' constructed for each bin separately (look at the examples).
-#' For `colourbar` guide in raster mode, the breaks vector, is scalar 1 always, meaning the interactive
-#' parameters should be scalar too. For `colourbar` guide in non-raster mode, the bar is drawn using
-#' rectangles, and the breaks are the midpoints of each rectangle.
+#' The interactive parameters follow what 'ggplot2' draws: one value per
+#' key drawn in the legend.
+#'
+#' For the `bins` and `coloursteps` guides the breaks include the label
+#' breaks and the limits, sorted in increasing order, also with
+#' `reverse = TRUE`. There is one class (one key, or one rectangle) less
+#' than breaks: a vector or a function can give one value per class or one
+#' per break, and each class takes the value of its lower bound (a single
+#' value is given to every class). The interactive parameters can be
+#' constructed for each class separately (look at the examples).
+#'
+#' The `colourbar` guide (with the default `display = "raster"` or with
+#' `display = "gradient"`) draws the bar as a single element: each
+#' interactive parameter must be a single value, given for the whole bar
+#' (e.g. `data_id = "bar"`). A function still receives the breaks of the
+#' scale, the ones labelled in the legend, and must return a single value
+#' (e.g. `data_id = function(breaks) paste(breaks, collapse = "-")`);
+#' several values give a warning and the parameter is not set.
+#' With `display = "rectangles"`, the `colourbar` guide draws one rectangle
+#' per colour and the breaks are the midpoints of each rectangle.
 #'
 #' The interactive parameters here, give interactivity only to the key elements of the guide.
 #'
@@ -221,7 +238,8 @@ add_interactive_attrs <- function(
   cl = NULL,
   overwrite = TRUE,
   data_attr = "data-id",
-  ipar = IPAR_NAMES
+  ipar = IPAR_NAMES,
+  by_shape = FALSE
 ) {
   # check for presence of interactive parameters
   anames <- Filter(
@@ -270,10 +288,19 @@ add_interactive_attrs <- function(
           )
       }
     } else {
-      abort("Can't add interactive attrs to gTree", call = NULL)
+      # no `cli::`: extensions copy this function (see utils.R)
+      cli_abort("Can't add interactive attributes to a {.cls gTree}.", call = NULL)
     }
     return(gr)
   } else {
+    # a polyline or a polygon drawing one line or shape per data row (e.g.
+    # segments drawn in non linear coordinates, boxes of crossbars) expects
+    # one value per point: each point takes the row of its line or shape
+    # (opt-in: extensions such as 'ggstar' call this function and repeat the
+    # values themselves; the default keeps the behaviour of ggiraph 0.9.7)
+    if (by_shape && is.null(rows)) {
+      data <- point_data_by_id(gr, data)
+    }
     do_add_interactive_attrs(
       gr = gr,
       data = data,
@@ -284,6 +311,34 @@ add_interactive_attrs <- function(
       ipar = anames
     )
   }
+}
+
+#' Data of a polyline, polygon or path drawing one line or shape per data
+#' row, one row per point
+#' @details
+#' Interactive polylines, polygons and paths take the value of the first
+#' point of each line or shape (`pathId` for paths with holes). When 'ggplot2' draws one line or shape per data row
+#' (segments in non linear coordinates, boxes of crossbars), the data are
+#' repeated for each point of its line or shape.
+#' @noRd
+point_data_by_id <- function(gr, data) {
+  if (!inherits(gr, c("polyline", "polygon", "pathgrob")) || !is.data.frame(data)) {
+    return(data)
+  }
+  # a path with holes: one shape per pathId
+  id <- if (inherits(gr, "pathgrob")) gr$pathId %||% gr$id else gr$id
+  if (is.null(id) && !is.null(gr$id.lengths)) {
+    id <- rep(seq_along(gr$id.lengths), gr$id.lengths)
+  }
+  if (is.null(id)) {
+    return(data)
+  }
+  lines <- unique(id)
+  n <- nrow(data)
+  if (n <= 1 || n != length(lines) || n == length(id)) {
+    return(data)
+  }
+  vctrs::vec_slice(data, match(id, lines))
 }
 
 #' Delegate for add_interactive_attrs
@@ -377,7 +432,9 @@ interactive_attr_toxml <- function(x, ids = character(0), rows = NULL) {
   }
 
   for (a in anames) {
-    if (length(rows) == 0) {
+    # a single value is for all the elements, set_attr() recycles it:
+    # subsetting it by `rows` would give NA to all but the first element
+    if (length(rows) == 0 || length(ip[[a]]) == 1) {
       attrValue <- ip[[a]]
     } else {
       attrValue <- ip[[a]][rows]

@@ -1,3 +1,7 @@
+#' @include utils.R
+#' @include geom_rect_interactive.R
+NULL
+
 #' @title Create interactive bars
 #'
 #' @description
@@ -21,7 +25,6 @@ geom_bar_interactive <- function(...) {
 #' @format NULL
 #' @usage NULL
 #' @export
-#' @include geom_rect_interactive.R
 GeomInteractiveBar <- ggproto(
   "GeomInteractiveBar",
   GeomBar,
@@ -33,9 +36,18 @@ GeomInteractiveBar <- ggproto(
     data,
     panel_params,
     coord,
+    lineend = "butt",
+    linejoin = "mitre",
     ...,
     .ipar = IPAR_NAMES
   ) {
-    GeomInteractiveRect$draw_panel(data, panel_params, coord, .ipar = .ipar)
+    GeomInteractiveRect$draw_panel(
+      data,
+      panel_params,
+      coord,
+      lineend = lineend,
+      linejoin = linejoin,
+      .ipar = .ipar
+    )
   }
 )
